@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Traits\Conditionable;
 use InvalidArgumentException;
 use Laravel\Cashier\Concerns\AllowsCoupons;
+use Laravel\Cashier\Concerns\HandlesManagedPayments;
 use Laravel\Cashier\Concerns\HandlesPaymentFailures;
 use Laravel\Cashier\Concerns\HandlesTaxes;
 use Laravel\Cashier\Concerns\InteractsWithPaymentBehavior;
@@ -23,6 +24,7 @@ class SubscriptionBuilder
 {
     use AllowsCoupons;
     use Conditionable;
+    use HandlesManagedPayments;
     use HandlesPaymentFailures;
     use HandlesTaxes;
     use InteractsWithPaymentBehavior;
@@ -392,11 +394,14 @@ class SubscriptionBuilder
 
         $billingCycleAnchor = $trialEnd === null ? $this->billingCycleAnchor : null;
 
+        $managedPayments = $this->isManagedPaymentsEnabled();
+
         $payload = array_filter([
             'line_items' => Collection::make($this->items)->values()->all(),
+            'managed_payments' => $managedPayments ? ['enabled' => true] : null,
             'mode' => 'subscription',
             'subscription_data' => array_filter([
-                'default_tax_rates' => $this->getTaxRatesForPayload(),
+                'default_tax_rates' => $managedPayments ? null : $this->getTaxRatesForPayload(),
                 'trial_end' => $trialEnd?->getTimestamp(),
                 'billing_cycle_anchor' => $billingCycleAnchor,
                 'proration_behavior' => $billingCycleAnchor ? $this->prorateBehavior() : null,

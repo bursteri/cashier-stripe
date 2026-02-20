@@ -4,11 +4,13 @@ namespace Laravel\Cashier;
 
 use Illuminate\Support\Collection;
 use Laravel\Cashier\Concerns\AllowsCoupons;
+use Laravel\Cashier\Concerns\HandlesManagedPayments;
 use Laravel\Cashier\Concerns\HandlesTaxes;
 
 class CheckoutBuilder
 {
     use AllowsCoupons;
+    use HandlesManagedPayments;
     use HandlesTaxes;
 
     /**
@@ -30,6 +32,10 @@ class CheckoutBuilder
             $this->customerIpAddress = $parentInstance->customerIpAddress;
             $this->estimationBillingAddress = $parentInstance->estimationBillingAddress;
             $this->collectTaxIds = $parentInstance->collectTaxIds;
+        }
+
+        if ($parentInstance && in_array(HandlesManagedPayments::class, class_uses_recursive($parentInstance))) {
+            $this->managedPayments = $parentInstance->managedPayments;
         }
     }
 
@@ -55,9 +61,11 @@ class CheckoutBuilder
      */
     public function create(string|array $items, array $sessionOptions = [], array $customerOptions = []): Checkout
     {
+        $managedPayments = $this->isManagedPaymentsEnabled();
+
         $payload = array_filter([
             'allow_promotion_codes' => $this->allowPromotionCodes,
-            'automatic_tax' => $this->automaticTaxPayload(),
+            'automatic_tax' => $managedPayments ? null : $this->automaticTaxPayload(),
             'discounts' => $this->checkoutDiscounts(),
             'line_items' => Collection::make((array) $items)->map(function ($item, $key) {
                 if (is_string($key)) {
@@ -70,9 +78,10 @@ class CheckoutBuilder
 
                 return $item;
             })->values()->all(),
-            'tax_id_collection' => (Cashier::$calculatesTaxes ?: $this->collectTaxIds)
-                ? ['enabled' => true]
-                : [],
+            'managed_payments' => $managedPayments ? ['enabled' => true] : null,
+            'tax_id_collection' => $managedPayments
+                ? null
+                : ((Cashier::$calculatesTaxes ?: $this->collectTaxIds) ? ['enabled' => true] : []),
         ]);
 
         return Checkout::create($this->owner, array_merge($payload, $sessionOptions), $customerOptions);

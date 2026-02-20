@@ -2,6 +2,7 @@
 
 namespace Laravel\Cashier\Tests\Feature;
 
+use Laravel\Cashier\Cashier;
 use Laravel\Cashier\Checkout;
 
 class CheckoutTest extends FeatureTestCase
@@ -274,5 +275,93 @@ class CheckoutTest extends FeatureTestCase
 
         // User override should be respected
         $this->assertEquals('auto', $session->billing_address_collection);
+    }
+
+    public function test_customers_can_start_a_managed_payments_checkout_session()
+    {
+        $user = $this->createCustomer('managed_payments_checkout');
+
+        $price = self::stripe()->prices->create([
+            'currency' => 'USD',
+            'product_data' => [
+                'name' => 'Digital Product',
+            ],
+            'unit_amount' => 1500,
+        ]);
+
+        $checkout = Checkout::customer($user)
+            ->managedPayments()
+            ->create($price->id, [
+                'success_url' => 'http://example.com',
+                'cancel_url' => 'http://example.com',
+            ]);
+
+        $this->assertInstanceOf(Checkout::class, $checkout);
+
+        $session = $checkout->asStripeCheckoutSession();
+
+        $this->assertTrue($session->managed_payments['enabled']);
+        $this->assertNull($session->automatic_tax);
+        $this->assertNull($session->tax_id_collection);
+    }
+
+    public function test_customers_can_start_a_managed_payments_subscription_checkout_session()
+    {
+        $user = $this->createCustomer('managed_payments_subscription_checkout');
+
+        $price = self::stripe()->prices->create([
+            'currency' => 'USD',
+            'product_data' => [
+                'name' => 'Digital Subscription',
+            ],
+            'nickname' => 'Digital Monthly',
+            'recurring' => ['interval' => 'month'],
+            'unit_amount' => 1000,
+        ]);
+
+        $checkout = $user->newSubscription('default', $price->id)
+            ->managedPayments()
+            ->checkout([
+                'success_url' => 'http://example.com',
+                'cancel_url' => 'http://example.com',
+            ]);
+
+        $this->assertInstanceOf(Checkout::class, $checkout);
+
+        $session = $checkout->asStripeCheckoutSession();
+
+        $this->assertTrue($session->managed_payments['enabled']);
+    }
+
+    public function test_managed_payments_global_flag()
+    {
+        Cashier::managedPayments();
+
+        try {
+            $user = $this->createCustomer('managed_payments_global');
+
+            $price = self::stripe()->prices->create([
+                'currency' => 'USD',
+                'product_data' => [
+                    'name' => 'Digital Product Global',
+                ],
+                'unit_amount' => 2000,
+            ]);
+
+            $checkout = $user->checkout($price->id, [
+                'success_url' => 'http://example.com',
+                'cancel_url' => 'http://example.com',
+            ]);
+
+            $this->assertInstanceOf(Checkout::class, $checkout);
+
+            $session = $checkout->asStripeCheckoutSession();
+
+            $this->assertTrue($session->managed_payments['enabled']);
+            $this->assertNull($session->automatic_tax);
+            $this->assertNull($session->tax_id_collection);
+        } finally {
+            Cashier::$usesManagedPayments = false;
+        }
     }
 }

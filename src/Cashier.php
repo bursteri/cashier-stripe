@@ -72,6 +72,13 @@ class Cashier
     public static $calculatesTaxes = false;
 
     /**
+     * Indicates if Cashier will use Stripe Managed Payments.
+     *
+     * @var bool
+     */
+    public static bool $usesManagedPayments = false;
+
+    /**
      * The default customer model class name.
      *
      * @var string
@@ -213,6 +220,18 @@ class Cashier
     public static function calculateTaxes()
     {
         static::$calculatesTaxes = true;
+
+        return new static;
+    }
+
+    /**
+     * Configure Cashier to use Stripe Managed Payments.
+     *
+     * @return static
+     */
+    public static function managedPayments()
+    {
+        static::$usesManagedPayments = true;
 
         return new static;
     }
